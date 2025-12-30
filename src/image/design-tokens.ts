@@ -1,5 +1,5 @@
 /**
- * Codex Wrapped Design Tokens
+ * Gemini Wrapped Design Tokens
  *
  * Comprehensive design system for pixel-perfect image generation.
  * All values follow an 8px grid system for consistent visual rhythm.
@@ -10,7 +10,7 @@
 // =============================================================================
 
 /**
- * Core color palette - Codex dark theme with blue/cyan accents
+ * Core color palette - Gemini dark theme with blue/cyan accents
  * All text colors meet WCAG AA standards where possible for legibility
  */
 export const colors = {

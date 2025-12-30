@@ -1,4 +1,4 @@
-import type { CodexStats, WeekdayActivity } from "../types";
+import type { GeminiStats, WeekdayActivity } from "../types";
 import { formatNumberFull, formatCostFull, formatDate } from "../utils/format";
 import { ActivityHeatmap } from "./heatmap";
 import { colors, typography, spacing, layout, components } from "./design-tokens";
@@ -6,7 +6,7 @@ import logoBase64 from "../../assets/images/codex-logo.base64.txt" with { type: 
 
 const CODEX_LOGO_DATA_URL = `data:image/png;base64,${logoBase64.trim()}`;
 
-export function WrappedTemplate({ stats }: { stats: CodexStats }) {
+export function WrappedTemplate({ stats }: { stats: GeminiStats }) {
   return (
     <div
       style={{
@@ -149,7 +149,7 @@ function Header({ year }: { year: number }) {
               lineHeight: typography.lineHeight.none,
             }}
           >
-            Codex
+            Gemini
           </span>
         </div>
 
@@ -432,7 +432,7 @@ function RankingItemRow({ rank, name, logoUrl }: RankingItemRowProps) {
   );
 }
 
-function InsightCard({ stats }: { stats: CodexStats }) {
+function InsightCard({ stats }: { stats: GeminiStats }) {
   const insights = [
     stats.totalInputTokens > 0 && {
       label: "Input",
@@ -512,7 +512,7 @@ function InsightCard({ stats }: { stats: CodexStats }) {
   );
 }
 
-function StatsGrid({ stats }: { stats: CodexStats }) {
+function StatsGrid({ stats }: { stats: GeminiStats }) {
   const hasCost = stats.hasUsageCost;
 
   return (
@@ -625,7 +625,7 @@ function Footer() {
           letterSpacing: typography.letterSpacing.normal,
         }}
       >
-        openai.com/codex
+        ai.google.dev/gemini
       </span>
     </div>
   );

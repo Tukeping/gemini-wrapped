@@ -1,5 +1,5 @@
-import type { CodexStats, ModelStats, ProviderStats, WeekdayActivity } from "./types";
-import { collectCodexUsageData, getCodexFirstPromptTimestamp, type CodexUsageEvent } from "./collector";
+import type { GeminiStats, ModelStats, ProviderStats, WeekdayActivity } from "./types";
+import { collectGeminiUsageData, getGeminiFirstPromptTimestamp, type GeminiUsageEvent } from "./collector";
 import { fetchModelsData, getModelDisplayName, getModelProvider, getProviderDisplayName } from "./models";
 import { calculateCostUSD, getModelPricing } from "./pricing";
 
@@ -11,10 +11,10 @@ type ModelUsageTotals = {
   totalTokens: number;
 };
 
-export async function calculateStats(year: number): Promise<CodexStats> {
+export async function calculateStats(year: number): Promise<GeminiStats> {
   await fetchModelsData();
 
-  const usageData = await collectCodexUsageData(year);
+  const usageData = await collectGeminiUsageData(year);
   const dailyActivity = usageData.dailyActivity;
   const weekdayCounts: [number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0];
 
@@ -94,7 +94,7 @@ export async function calculateStats(year: number): Promise<CodexStats> {
   const mostActiveDay = findMostActiveDay(dailyActivity);
   const weekdayActivity = buildWeekdayActivity(weekdayCounts);
 
-  const historyFirstTs = await getCodexFirstPromptTimestamp();
+  const historyFirstTs = await getGeminiFirstPromptTimestamp();
   const historyDate = historyFirstTs ? new Date(historyFirstTs * 1000) : null;
   let firstSessionDate = usageData.earliestSessionDate ?? historyDate ?? new Date();
   if (historyDate && usageData.earliestSessionDate && historyDate < usageData.earliestSessionDate) {
@@ -132,9 +132,10 @@ function resolveProviderId(modelId: string): string {
   const provider = getModelProvider(modelId);
   if (provider && provider !== "unknown") return provider;
 
+  if (modelId.toLowerCase().includes("gemini")) return "google";
   if (modelId.startsWith("gpt") || modelId.startsWith("openai")) return "openai";
 
-  return "openai";
+  return "google";
 }
 
 function formatDateKey(date: Date): string {
@@ -144,7 +145,7 @@ function formatDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-function getEventTotal(event: CodexUsageEvent): number {
+function getEventTotal(event: GeminiUsageEvent): number {
   const computed = event.inputTokens + event.outputTokens;
   return Math.max(event.totalTokens, computed);
 }

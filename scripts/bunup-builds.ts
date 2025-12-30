@@ -9,7 +9,7 @@ type Target = {
   avx2?: false;
 };
 
-export const targetpackageName = "codex-wrapped";
+export const targetpackageName = "gemini-wrapped";
 export const getTargetName = (item: Target) => {
   return [
     targetpackageName,

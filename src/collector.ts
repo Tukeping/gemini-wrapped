@@ -1,16 +1,13 @@
-// Data collector - reads Codex CLI storage and returns raw data
+// Data collector - reads Gemini CLI storage and returns raw data
 
-import { createReadStream } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import os from "node:os";
-import { createInterface } from "node:readline";
 
-const CODEX_DATA_PATH = join(os.homedir(), ".codex");
-const CODEX_HISTORY_PATH = join(CODEX_DATA_PATH, "history.jsonl");
-const CODEX_SESSIONS_PATH = join(CODEX_DATA_PATH, "sessions");
+const GEMINI_DATA_PATH = join(os.homedir(), ".gemini");
+const GEMINI_TMP_PATH = join(GEMINI_DATA_PATH, "tmp");
 
-export interface CodexUsageEvent {
+export interface GeminiUsageEvent {
   timestamp: string;
   model: string;
   inputTokens: number;
@@ -20,8 +17,8 @@ export interface CodexUsageEvent {
   totalTokens: number;
 }
 
-export interface CodexUsageData {
-  events: CodexUsageEvent[];
+export interface GeminiUsageData {
+  events: GeminiUsageEvent[];
   dailyActivity: Map<string, number>;
   totalMessages: number;
   totalSessions: number;
@@ -29,212 +26,136 @@ export interface CodexUsageData {
   earliestSessionDate: Date | null;
 }
 
-export async function checkCodexDataExists(): Promise<boolean> {
+export async function checkGeminiDataExists(): Promise<boolean> {
   try {
-    const info = await stat(CODEX_SESSIONS_PATH);
+    const info = await stat(GEMINI_TMP_PATH);
     return info.isDirectory();
   } catch {
     return false;
   }
 }
 
-export async function listCodexSessionFiles(year: number): Promise<string[]> {
-  const yearPath = join(CODEX_SESSIONS_PATH, String(year));
+async function recursiveListFiles(dir: string): Promise<string[]> {
   const files: string[] = [];
-
-  let monthDirs: Array<string> = [];
   try {
-    const entries = await readdir(yearPath, { withFileTypes: true });
-    monthDirs = entries.filter((e) => e.isDirectory()).map((e) => e.name);
-  } catch {
-    return files;
-  }
-
-  for (const month of monthDirs) {
-    const monthPath = join(yearPath, month);
-    let dayDirs: Array<string> = [];
-    try {
-      const entries = await readdir(monthPath, { withFileTypes: true });
-      dayDirs = entries.filter((e) => e.isDirectory()).map((e) => e.name);
-    } catch {
-      continue;
-    }
-
-    for (const day of dayDirs) {
-      const dayPath = join(monthPath, day);
-      try {
-        const entries = await readdir(dayPath, { withFileTypes: true });
-        for (const entry of entries) {
-          if (entry.isFile() && entry.name.endsWith(".jsonl")) {
-            files.push(join(dayPath, entry.name));
-          }
-        }
-      } catch {
-        // Ignore unreadable day directories
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        files.push(...(await recursiveListFiles(fullPath)));
+      } else if (entry.isFile()) {
+        files.push(fullPath);
       }
     }
+  } catch {
+    // Ignore errors
   }
-
   return files;
 }
 
-export async function getCodexFirstPromptTimestamp(): Promise<number | null> {
+export async function listGeminiSessionFiles(year: number): Promise<string[]> {
+  // Gemini CLI stores sessions in ~/.gemini/tmp/<hash>/chats/session-*.json
+  const sessionFiles: string[] = [];
   try {
-    const raw = await readFile(CODEX_HISTORY_PATH, "utf8");
-    let minTs: number | null = null;
-    for (const line of raw.split("\n")) {
-      if (!line.trim()) continue;
+    const projectDirs = await readdir(GEMINI_TMP_PATH, { withFileTypes: true });
+    for (const projectDir of projectDirs) {
+      if (!projectDir.isDirectory()) continue;
+      
+      const chatsPath = join(GEMINI_TMP_PATH, projectDir.name, "chats");
       try {
-        const entry = JSON.parse(line) as { ts?: number };
-        if (!entry.ts) continue;
-        if (minTs === null || entry.ts < minTs) {
-          minTs = entry.ts;
+        const chatEntries = await readdir(chatsPath, { withFileTypes: true });
+        for (const chatEntry of chatEntries) {
+          if (chatEntry.isFile() && chatEntry.name.startsWith("session-") && chatEntry.name.endsWith(".json")) {
+            // We'll filter by year during collection to be more efficient if needed, 
+            // but for now let's just collect all and filter later.
+            sessionFiles.push(join(chatsPath, chatEntry.name));
+          }
         }
       } catch {
-        // Skip malformed lines
+        // chats directory might not exist
       }
     }
-    return minTs;
   } catch {
-    return null;
+    return [];
   }
+  return sessionFiles;
 }
 
-export async function collectCodexUsageData(year: number): Promise<CodexUsageData> {
-  const files = await listCodexSessionFiles(year);
-  const events: CodexUsageEvent[] = [];
+export async function getGeminiFirstPromptTimestamp(): Promise<number | null> {
+  // For Gemini CLI, we can find the earliest session file
+  const files = await listGeminiSessionFiles(0); // year 0 to get all
+  let minTs: number | null = null;
+  
+  for (const file of files) {
+    try {
+      const content = await readFile(file, "utf8");
+      const session = JSON.parse(content);
+      const ts = new Date(session.startTime).getTime() / 1000;
+      if (minTs === null || ts < minTs) {
+        minTs = ts;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return minTs;
+}
+
+export async function collectGeminiUsageData(year: number): Promise<GeminiUsageData> {
+  const files = await listGeminiSessionFiles(year);
+  const events: GeminiUsageEvent[] = [];
   const dailyActivity = new Map<string, number>();
   const projects = new Set<string>();
   let totalMessages = 0;
   let earliestSessionDate: Date | null = null;
 
   for (const filePath of files) {
-    let previousTotals: RawUsage | null = null;
-    let currentModel: string | undefined;
-    let currentModelIsFallback = false;
-    let legacyFallbackUsed = false;
+    try {
+      const content = await readFile(filePath, "utf8");
+      const session = JSON.parse(content);
 
-    const rl = createInterface({
-      input: createReadStream(filePath),
-      crlfDelay: Infinity,
-    });
+      if (session.projectHash) {
+        projects.add(session.projectHash);
+      }
 
-    for await (const line of rl) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      let entry: any;
-      try {
-        entry = JSON.parse(trimmed);
-      } catch {
+      const sessionStartTime = new Date(session.startTime);
+      if (sessionStartTime.getFullYear() !== year && year !== 0) {
         continue;
       }
 
-      const entryType = entry?.type;
+      if (!earliestSessionDate || sessionStartTime < earliestSessionDate) {
+        earliestSessionDate = sessionStartTime;
+      }
 
-      if (entryType === "session_meta") {
-        const sessionTimestamp = entry?.payload?.timestamp ?? entry?.timestamp;
-        if (sessionTimestamp) {
-          const sessionDate = new Date(sessionTimestamp);
-          if (!earliestSessionDate || sessionDate < earliestSessionDate) {
-            earliestSessionDate = sessionDate;
-          }
-        }
-        const cwd = entry?.payload?.cwd;
-        if (cwd) {
-          projects.add(cwd);
-        }
+      if (!session.messages || !Array.isArray(session.messages)) {
         continue;
       }
 
-      if (entryType === "turn_context") {
-        const model = extractModel(entry?.payload);
-        if (model) {
-          currentModel = model;
-          currentModelIsFallback = false;
-        }
-        continue;
-      }
-
-      if (entryType === "event_msg") {
-        const payload = entry?.payload;
-        if (payload?.type === "user_message") {
+      for (const message of session.messages) {
+        if (message.type === "user") {
           totalMessages += 1;
-          const timestamp = entry?.timestamp;
+          const timestamp = message.timestamp;
           if (timestamp) {
             const dateKey = formatDateKey(new Date(timestamp));
             dailyActivity.set(dateKey, (dailyActivity.get(dateKey) || 0) + 1);
           }
-          continue;
-        }
-
-        if (payload?.type !== "token_count") {
-          continue;
-        }
-
-        const timestamp = entry?.timestamp;
-        if (!timestamp) continue;
-
-        const info = payload?.info;
-        const lastUsage = normalizeRawUsage(info?.last_token_usage);
-        const totalUsage = normalizeRawUsage(info?.total_token_usage);
-
-        let raw = lastUsage;
-        if (!raw && totalUsage) {
-          raw = subtractRawUsage(totalUsage, previousTotals);
-        }
-
-        if (totalUsage) {
-          previousTotals = totalUsage;
-        }
-
-        if (!raw) continue;
-
-        const delta = convertToDelta(raw);
-        if (
-          delta.inputTokens === 0 &&
-          delta.cachedInputTokens === 0 &&
-          delta.outputTokens === 0 &&
-          delta.reasoningOutputTokens === 0
-        ) {
-          continue;
-        }
-
-        const extractedModel = extractModel({ ...payload, info });
-        let isFallback = false;
-        if (extractedModel) {
-          currentModel = extractedModel;
-          currentModelIsFallback = false;
-        }
-
-        let model = extractedModel ?? currentModel;
-        if (!model) {
-          model = LEGACY_FALLBACK_MODEL;
-          isFallback = true;
-          legacyFallbackUsed = true;
-          currentModel = model;
-          currentModelIsFallback = true;
-        } else if (!extractedModel && currentModelIsFallback) {
-          isFallback = true;
-        }
-
-        events.push({
-          timestamp,
-          model,
-          inputTokens: delta.inputTokens,
-          cachedInputTokens: delta.cachedInputTokens,
-          outputTokens: delta.outputTokens,
-          reasoningOutputTokens: delta.reasoningOutputTokens,
-          totalTokens: delta.totalTokens,
-        });
-
-        if (isFallback) {
-          // No-op for now; kept for parity with ccusage
+        } else if (message.type === "gemini") {
+          const tokens = message.tokens;
+          if (tokens) {
+            events.push({
+              timestamp: message.timestamp,
+              model: message.model || "unknown",
+              inputTokens: tokens.input || 0,
+              cachedInputTokens: tokens.cached || 0,
+              outputTokens: tokens.output || 0,
+              reasoningOutputTokens: tokens.thoughts || 0,
+              totalTokens: tokens.total || ( (tokens.input || 0) + (tokens.output || 0) ),
+            });
+          }
         }
       }
-    }
-
-    if (legacyFallbackUsed) {
-      // ignore - best-effort
+    } catch (err) {
+      console.error(`Error parsing session file ${filePath}:`, err);
     }
   }
 
@@ -248,95 +169,6 @@ export async function collectCodexUsageData(year: number): Promise<CodexUsageDat
     projects,
     earliestSessionDate,
   };
-}
-
-type RawUsage = {
-  input_tokens: number;
-  cached_input_tokens: number;
-  output_tokens: number;
-  reasoning_output_tokens: number;
-  total_tokens: number;
-};
-
-const LEGACY_FALLBACK_MODEL = "gpt-5";
-
-function ensureNumber(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
-}
-
-function normalizeRawUsage(value: unknown): RawUsage | null {
-  if (value == null || typeof value !== "object") return null;
-  const record = value as Record<string, unknown>;
-  const input = ensureNumber(record.input_tokens);
-  const cached = ensureNumber(record.cached_input_tokens ?? record.cache_read_input_tokens);
-  const output = ensureNumber(record.output_tokens);
-  const reasoning = ensureNumber(record.reasoning_output_tokens);
-  const total = ensureNumber(record.total_tokens);
-
-  return {
-    input_tokens: input,
-    cached_input_tokens: cached,
-    output_tokens: output,
-    reasoning_output_tokens: reasoning,
-    total_tokens: total > 0 ? total : input + output,
-  };
-}
-
-function subtractRawUsage(current: RawUsage, previous: RawUsage | null): RawUsage {
-  return {
-    input_tokens: Math.max(current.input_tokens - (previous?.input_tokens ?? 0), 0),
-    cached_input_tokens: Math.max(current.cached_input_tokens - (previous?.cached_input_tokens ?? 0), 0),
-    output_tokens: Math.max(current.output_tokens - (previous?.output_tokens ?? 0), 0),
-    reasoning_output_tokens: Math.max(current.reasoning_output_tokens - (previous?.reasoning_output_tokens ?? 0), 0),
-    total_tokens: Math.max(current.total_tokens - (previous?.total_tokens ?? 0), 0),
-  };
-}
-
-function convertToDelta(raw: RawUsage): Omit<CodexUsageEvent, "timestamp" | "model"> {
-  const total = raw.total_tokens > 0 ? raw.total_tokens : raw.input_tokens + raw.output_tokens;
-  const cached = Math.min(raw.cached_input_tokens, raw.input_tokens);
-  return {
-    inputTokens: raw.input_tokens,
-    cachedInputTokens: cached,
-    outputTokens: raw.output_tokens,
-    reasoningOutputTokens: raw.reasoning_output_tokens,
-    totalTokens: total,
-  };
-}
-
-function extractModel(value: unknown): string | undefined {
-  if (value == null || typeof value !== "object") return undefined;
-  const payload = value as Record<string, unknown>;
-
-  const info = payload.info;
-  if (info && typeof info === "object") {
-    const infoRecord = info as Record<string, unknown>;
-    const direct = [infoRecord.model, infoRecord.model_name];
-    for (const candidate of direct) {
-      const model = asNonEmptyString(candidate);
-      if (model) return model;
-    }
-    if (infoRecord.metadata && typeof infoRecord.metadata === "object") {
-      const model = asNonEmptyString((infoRecord.metadata as Record<string, unknown>).model);
-      if (model) return model;
-    }
-  }
-
-  const fallbackModel = asNonEmptyString(payload.model);
-  if (fallbackModel) return fallbackModel;
-
-  if (payload.metadata && typeof payload.metadata === "object") {
-    const model = asNonEmptyString((payload.metadata as Record<string, unknown>).model);
-    if (model) return model;
-  }
-
-  return undefined;
-}
-
-function asNonEmptyString(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed === "" ? undefined : trimmed;
 }
 
 function formatDateKey(date: Date): string {

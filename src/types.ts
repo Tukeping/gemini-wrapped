@@ -1,59 +1,4 @@
-// Types for Codex Wrapped
-
-export interface SessionData {
-  id: string;
-  version: string;
-  projectID: string;
-  directory: string;
-  title: string;
-  time: {
-    created: number;
-    updated: number;
-  };
-  summary?: {
-    additions: number;
-    deletions: number;
-    files: number;
-  };
-}
-
-export interface MessageData {
-  id: string;
-  sessionID: string;
-  role: "user" | "assistant";
-  time: {
-    created: number;
-    completed?: number;
-  };
-  parentID?: string;
-  modelID?: string;
-  providerID?: string;
-  mode?: string;
-  agent?: string;
-  cost?: number;
-  tokens?: {
-    input: number;
-    output: number;
-    reasoning: number;
-    cache: {
-      read: number;
-      write: number;
-    };
-  };
-  finish?: string;
-}
-
-export interface ProjectData {
-  id: string;
-  worktree: string;
-  vcsDir: string;
-  vcs: string;
-  time: {
-    created: number;
-    updated: number;
-    initialized?: number;
-  };
-}
+// Types for Gemini Wrapped
 
 export interface ModelStats {
   id: string;
@@ -70,7 +15,7 @@ export interface ProviderStats {
   percentage: number;
 }
 
-export interface CodexStats {
+export interface GeminiStats {
   year: number;
 
   // Time-based

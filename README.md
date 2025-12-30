@@ -1,6 +1,6 @@
 <div align="center">
 
-# codex-wrapped
+# gemini-wrapped
 
 **Your year in code, beautifully visualized.**
 
@@ -13,12 +13,12 @@
   Found this useful? Follow <a href="https://x.com/nummanali">@nummanali</a> for more AI tooling!
 </p>
 
-Generate a personalized "Spotify Wrapped"-style summary of your [Codex](https://openai.com/codex) usage.
+Generate a personalized "Spotify Wrapped"-style summary of your [Gemini](https://ai.google.dev/gemini) usage.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Bun](https://img.shields.io/badge/Bun-%23000000.svg?logo=bun&logoColor=white)](https://bun.sh)
 
-<img src="./assets/images/demo-wrapped.png" alt="Codex Wrapped Example" width="600" />
+<img src="./assets/images/demo-wrapped.png" alt="Gemini Wrapped Example" width="600" />
 
 </div>
 
@@ -31,19 +31,19 @@ Generate a personalized "Spotify Wrapped"-style summary of your [Codex](https://
 Run directly without installing:
 
 ```bash
-npx codex-wrapped # or bunx, or yarn/pnpm dlx
+npx gemini-wrapped # or bunx, or yarn/pnpm dlx
 ```
 
 ### Global Install
 
 ```bash
-npm install -g codex-wrapped # or bun/yarn/pnpm
+npm install -g gemini-wrapped # or bun/yarn/pnpm
 ```
 
 Then run anywhere:
 
 ```bash
-codex-wrapped
+gemini-wrapped
 ```
 
 ## Usage Options
@@ -87,10 +87,10 @@ The tool generates:
 
 ## Data Source
 
-Codex Wrapped reads data from your local Codex CLI installation:
+Gemini Wrapped reads data from your local Gemini CLI installation:
 
 ```
-~/.codex/ (history.jsonl, sessions, logs)
+~/.gemini/ (history.jsonl, sessions, logs)
 ```
 
 No data is sent anywhere. Everything is processed locally.
@@ -134,7 +134,7 @@ MIT License - see [LICENSE](LICENSE) for details.
 
 <div align="center">
 
-Built for the Codex community
+Built for the Gemini community
 
 Credit: <a href="https://github.com/ryoppippi/ccusage">ccusage</a>
 

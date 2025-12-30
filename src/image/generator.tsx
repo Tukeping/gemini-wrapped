@@ -2,7 +2,7 @@ import satori from "satori";
 import { Resvg, initWasm } from "@resvg/resvg-wasm";
 import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm";
 import { WrappedTemplate } from "./template";
-import type { CodexStats } from "../types";
+import type { GeminiStats } from "../types";
 import { loadFonts } from "./fonts";
 import { layout } from "./design-tokens";
 
@@ -13,7 +13,7 @@ export interface GeneratedImage {
   displaySize: Buffer;
 }
 
-export async function generateImage(stats: CodexStats): Promise<GeneratedImage> {
+export async function generateImage(stats: GeminiStats): Promise<GeneratedImage> {
   await initWasm(Bun.file(resvgWasm).arrayBuffer());
 
   const svg = await satori(<WrappedTemplate stats={stats} />, {

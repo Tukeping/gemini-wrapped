@@ -4,25 +4,25 @@ import * as p from "@clack/prompts";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { checkCodexDataExists } from "./collector";
+import { checkGeminiDataExists } from "./collector";
 import { calculateStats } from "./stats";
 import { generateImage } from "./image/generator";
 import { displayInTerminal, getTerminalName } from "./terminal/display";
 import { copyImageToClipboard } from "./clipboard";
 import { isWrappedAvailable } from "./utils/dates";
 import { formatCostFull, formatNumber, formatNumberFull } from "./utils/format";
-import type { CodexStats } from "./types";
+import type { GeminiStats } from "./types";
 
 const VERSION = "1.0.0";
 
 function printHelp() {
   console.log(`
-codex-wrapped v${VERSION}
+gemini-wrapped v${VERSION}
 
-Generate your Codex year in review stats card.
+Generate your Gemini year in review stats card.
 
 USAGE:
-  codex-wrapped [OPTIONS]
+  gemini-wrapped [OPTIONS]
 
 OPTIONS:
   --year <YYYY>    Generate wrapped for a specific year (default: current year)
@@ -30,8 +30,8 @@ OPTIONS:
   --version, -v    Show version number
 
 EXAMPLES:
-  codex-wrapped              # Generate current year wrapped
-  codex-wrapped --year 2025  # Generate 2025 wrapped
+  gemini-wrapped              # Generate current year wrapped
+  gemini-wrapped --year 2025  # Generate 2025 wrapped
 `);
 }
 
@@ -54,11 +54,11 @@ async function main() {
   }
 
   if (values.version) {
-    console.log(`codex-wrapped v${VERSION}`);
+    console.log(`gemini-wrapped v${VERSION}`);
     process.exit(0);
   }
 
-  p.intro("codex wrapped");
+  p.intro("gemini wrapped");
 
   const requestedYear = values.year ? parseInt(values.year, 10) : new Date().getFullYear();
 
@@ -73,14 +73,14 @@ async function main() {
     process.exit(0);
   }
 
-  const dataExists = await checkCodexDataExists();
+  const dataExists = await checkGeminiDataExists();
   if (!dataExists) {
-    p.cancel("Codex data not found in ~/.codex\n\nMake sure you have used Codex at least once.");
+    p.cancel("Gemini data not found in ~/.gemini\n\nMake sure you have used Gemini at least once.");
     process.exit(0);
   }
 
   const spinner = p.spinner();
-  spinner.start("Scanning your Codex history...");
+  spinner.start("Scanning your Gemini history...");
 
   let stats;
   try {
@@ -93,7 +93,7 @@ async function main() {
 
   if (stats.totalSessions === 0) {
     spinner.stop("No data found");
-    p.cancel(`No Codex activity found for ${requestedYear}`);
+    p.cancel(`No Gemini activity found for ${requestedYear}`);
     process.exit(0);
   }
 
@@ -112,7 +112,7 @@ async function main() {
     stats.mostActiveDay && `Most Active:   ${stats.mostActiveDay.formattedDate}`,
   ].filter(Boolean);
 
-  p.note(summaryLines.join("\n"), `Your ${requestedYear} in Codex`);
+  p.note(summaryLines.join("\n"), `Your ${requestedYear} in Gemini`);
 
   // Generate image
   spinner.start("Generating your wrapped image...");
@@ -133,7 +133,7 @@ async function main() {
     p.log.info(`Terminal (${getTerminalName()}) doesn't support inline images`);
   }
 
-  const filename = `codex-wrapped-${requestedYear}.png`;
+  const filename = `gemini-wrapped-${requestedYear}.png`;
   const { success, error } = await copyImageToClipboard(image.fullSize, filename);
 
   if (success) {
@@ -185,9 +185,9 @@ async function main() {
   process.exit(0);
 }
 
-function generateTweetUrl(stats: CodexStats): string {
+function generateTweetUrl(stats: GeminiStats): string {
   const lines: string[] = [];
-  lines.push(`Codex Wrapped ${stats.year}`);
+  lines.push(`Gemini Wrapped ${stats.year}`);
   lines.push("");
   lines.push(`Total Tokens: ${formatNumberFull(stats.totalTokens)}`);
   lines.push(`Total Messages: ${formatNumberFull(stats.totalMessages)}`);
@@ -199,7 +199,7 @@ function generateTweetUrl(stats: CodexStats): string {
     `Total Estimated Cost: ${stats.hasUsageCost ? formatCostFull(stats.totalCost) : "N/A"}`
   );
   lines.push("");
-  lines.push("Get yours: npx codex-wrapped");
+  lines.push("Get yours: npx gemini-wrapped");
   lines.push("");
   lines.push("Credit: @nummanali @moddi3io");
   lines.push("");
